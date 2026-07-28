@@ -63,7 +63,7 @@ int libge_queue_job(struct ge_cntx *ge,
 	req.tag = tag;
 	req.ops = opdata;
 	req.num_ops = num_ops;
-	req.bufs = &bufs;
+	req.bufs = bufs;
 	req.num_bufs = num_buf;
 
 	ret = ioctl(ge->fd, MSTAR_GE_IOCTL_QUEUE, &req);
