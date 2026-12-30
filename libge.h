@@ -1,7 +1,8 @@
 // SPDX-License-Identifier:	LGPL-2.1+
 
 #include <linux/types.h>
-#include <drm/mstar_ge.h>
+/* A copy of the kernel's include/uapi/drm/mstar_ge.h; the sysroot's lags it */
+#include "mstar_ge.h"
 #include <stdbool.h>
 
 struct ge_cntx {
