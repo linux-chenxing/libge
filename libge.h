@@ -34,6 +34,20 @@ int libge_register_buffer(struct ge_cntx *ge, int fd, __u32 *handle);
 int libge_unregister_buffer(struct ge_cntx *ge, __u32 handle);
 
 /*
+ * Register a DRM GEM buffer (a dumb buffer, say) in one go: export it as a
+ * PRIME dma-buf, register that, and close the fd again, since the
+ * registration holds its own reference to the dma-buf. drm_fd is the card
+ * the handle belongs to. Returns 0 on success.
+ */
+int libge_register_gem(struct ge_cntx *ge, int drm_fd, __u32 gem_handle,
+		       __u32 *handle);
+
+static inline bool libge_has_buffer_registration(const struct ge_cntx *ge)
+{
+	return ge->info.caps & MSTAR_GE_CAP_BUFFER_REGISTRATION;
+}
+
+/*
  * Queue ops against already-registered buffers. src_handle == 0 means "no
  * source" (fill/line/draw ops). Blocks until the batch completes, like
  * libge_queue_job.
@@ -174,6 +188,29 @@ static inline void libge_filljob_blit(struct mstar_ge_opdata *opdata,
 							   dst_h_flip,
 							   dst_v_flip,
 							   rotation);
+}
+
+/*
+ * Opaque copy of a rectangle, optionally turned: the plain blit above always
+ * blends the source over the destination through the source alpha, which is
+ * only a copy when the source has no alpha channel (RGB565) or is fully
+ * opaque. This asks for the copy outright so an ARGB/XRGB source lands as
+ * it is, alpha included. rotation is MSTAR_GE_ROTATION_*; the kernel turns
+ * a 180 into the cheaper H+V flip itself.
+ */
+static inline void libge_filljob_blit_copy(struct mstar_ge_opdata *opdata,
+					   unsigned int src_x0,
+					   unsigned int src_y0,
+					   unsigned int dst_x0,
+					   unsigned int dst_y0,
+					   unsigned int dst_x1,
+					   unsigned int dst_y1,
+					   unsigned int rotation)
+{
+	libge_filljob_blit(opdata, src_x0, src_y0, dst_x0, dst_y0, dst_x1, dst_y1,
+			   false, false, false, rotation);
+
+	opdata->bitblt.flags |= MSTAR_GE_BLIT_NO_BLEND;
 }
 
 /*

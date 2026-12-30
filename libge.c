@@ -1,10 +1,16 @@
 // SPDX-License-Identifier:	LGPL-2.1+
+/* Under the kernel's nolibc, which provides everything used here */
+#ifndef NOLIBC
+#define _GNU_SOURCE
 #include <stdint.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <string.h>
+#endif
+
+#include <drm/drm.h>
 
 #include "libge.h"
 
@@ -12,17 +18,18 @@ int libge_open(struct ge_cntx *ge)
 {
 	int fd, ret;
 
-	fd = open("/dev/mstar-ge", O_RDWR);
+	fd = open("/dev/mstar-ge", O_RDWR | O_CLOEXEC);
 	if (fd < 0)
 		return errno;
 
 	ge->fd = fd;
 
 	ret = ioctl(ge->fd, MSTAR_GE_IOCTL_INFO, &ge->info);
-	if (ret)
-		goto out;
+	if (ret) {
+		close(fd);
+		ge->fd = -1;
+	}
 
-out:
 	return ret;
 }
 
@@ -95,6 +102,28 @@ int libge_register_buffer(struct ge_cntx *ge, int fd, __u32 *handle)
 int libge_unregister_buffer(struct ge_cntx *ge, __u32 handle)
 {
 	return ioctl(ge->fd, MSTAR_GE_IOCTL_UNREGISTER_BUFFER, &handle);
+}
+
+int libge_register_gem(struct ge_cntx *ge, int drm_fd, __u32 gem_handle,
+		       __u32 *handle)
+{
+	struct drm_prime_handle prime = {
+		.handle = gem_handle,
+		.flags = DRM_CLOEXEC,
+		.fd = -1,
+	};
+	int ret;
+
+	ret = ioctl(drm_fd, DRM_IOCTL_PRIME_HANDLE_TO_FD, &prime);
+	if (ret)
+		return ret;
+
+	ret = libge_register_buffer(ge, prime.fd, handle);
+
+	/* the registration holds its own reference to the dma-buf */
+	close(prime.fd);
+
+	return ret;
 }
 
 static void set_buf(struct mstar_ge_buf2 *buf, __u32 handle, int w, int h,
