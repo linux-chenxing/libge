@@ -96,6 +96,30 @@ static inline bool libge_has_compiled_jobs(const struct ge_cntx *ge)
 	return ge->info.caps & MSTAR_GE_CAP_COMPILED_JOBS;
 }
 
+/*
+ * A registered buffer and its geometry. src may be NULL for fill/line ops. At
+ * most MSTAR_GE_MAX_JOBS ops in one job.
+ */
+struct libge_surface {
+	__u32 handle;
+	__u32 width, height;
+	__u32 pitch;
+	__u32 fourcc;
+};
+
+int libge_queue_surfaces(struct ge_cntx *ge,
+			 struct mstar_ge_opdata *opdata,
+			 unsigned int num_ops,
+			 const struct libge_surface *src,
+			 const struct libge_surface *dst,
+			 unsigned long *tag);
+int libge_compile_surfaces(struct ge_cntx *ge,
+			   struct mstar_ge_opdata *opdata,
+			   unsigned int num_ops,
+			   const struct libge_surface *src,
+			   const struct libge_surface *dst,
+			   __u32 *token);
+
 static inline void libge_filljob_line(struct mstar_ge_opdata *opdata,
 										  unsigned int x0,
 										  unsigned int y0,

@@ -211,6 +211,46 @@ int libge_compile_job(struct ge_cntx *ge,
 	return 0;
 }
 
+int libge_queue_surfaces(struct ge_cntx *ge,
+			 struct mstar_ge_opdata *opdata,
+			 unsigned int num_ops,
+			 const struct libge_surface *src,
+			 const struct libge_surface *dst,
+			 unsigned long *tag)
+{
+	if (!dst)
+		return -EINVAL;
+
+	return libge_queue_job2(ge, opdata, num_ops,
+				src ? src->handle : 0,
+				src ? (int)src->width : 0,
+				src ? (int)src->height : 0,
+				src ? src->fourcc : 0,
+				src ? src->pitch : 0,
+				dst->handle, (int)dst->width, (int)dst->height,
+				dst->fourcc, dst->pitch, tag);
+}
+
+int libge_compile_surfaces(struct ge_cntx *ge,
+			   struct mstar_ge_opdata *opdata,
+			   unsigned int num_ops,
+			   const struct libge_surface *src,
+			   const struct libge_surface *dst,
+			   __u32 *token)
+{
+	if (!dst)
+		return -EINVAL;
+
+	return libge_compile_job(ge, opdata, num_ops,
+				 src ? src->handle : 0,
+				 src ? (int)src->width : 0,
+				 src ? (int)src->height : 0,
+				 src ? src->fourcc : 0,
+				 src ? src->pitch : 0,
+				 dst->handle, (int)dst->width, (int)dst->height,
+				 dst->fourcc, dst->pitch, token);
+}
+
 int libge_fire_job(struct ge_cntx *ge, __u32 token)
 {
 	struct mstar_ge_fire_request req;
