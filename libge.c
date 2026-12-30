@@ -74,6 +74,74 @@ out:
 	return ret;
 }
 
+int libge_register_buffer(struct ge_cntx *ge, int fd, __u32 *handle)
+{
+	struct mstar_ge_buf_reg reg;
+	int ret;
+
+	reg.fd = fd;
+	reg.handle = 0;
+
+	ret = ioctl(ge->fd, MSTAR_GE_IOCTL_REGISTER_BUFFER, &reg);
+	if (ret)
+		return ret;
+
+	if (handle)
+		*handle = reg.handle;
+
+	return 0;
+}
+
+int libge_unregister_buffer(struct ge_cntx *ge, __u32 handle)
+{
+	return ioctl(ge->fd, MSTAR_GE_IOCTL_UNREGISTER_BUFFER, &handle);
+}
+
+static void set_buf(struct mstar_ge_buf2 *buf, __u32 handle, int w, int h,
+		    __u32 fourcc, unsigned int pitch)
+{
+	buf->handle = handle;
+	buf->_pad = 0;
+	buf->cfg.width = w;
+	buf->cfg.height = h;
+	buf->cfg.fourcc = fourcc;
+	buf->cfg.pitch = pitch;
+}
+
+int libge_queue_job2(struct ge_cntx *ge,
+					 struct mstar_ge_opdata *opdata,
+					 unsigned int num_ops,
+					 __u32 src_handle,
+					 int src_w, int src_h, __u32 src_fourcc, unsigned int src_pitch,
+					 __u32 dst_handle,
+					 int dst_w, int dst_h, __u32 dst_fourcc, unsigned int dst_pitch,
+					 unsigned long *tag)
+{
+	struct mstar_ge_job_request2 req;
+	struct mstar_ge_buf2 bufs[2];
+	int num_buf = 0;
+
+	if (src_handle)
+		set_buf(&bufs[num_buf++], src_handle, src_w, src_h, src_fourcc,
+			src_pitch);
+	if (dst_handle)
+		set_buf(&bufs[num_buf++], dst_handle, dst_w, dst_h, dst_fourcc,
+			dst_pitch);
+
+	if (num_buf == 0)
+		return -EINVAL;
+
+	req.tag = tag;
+	req.ops = opdata;
+	req.num_ops = num_ops;
+	req.bufs = bufs;
+	req.num_bufs = num_buf;
+	req.flags = 0;
+	req._pad = 0;
+
+	return ioctl(ge->fd, MSTAR_GE_IOCTL_QUEUE2, &req);
+}
+
 int libge_query_job(struct ge_cntx *ge, unsigned long tag)
 {
 	int ret;

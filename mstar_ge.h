@@ -20,6 +20,29 @@
  */
 #define MSTAR_GE_IOCTL_QUERY	2
 
+/*
+ * Persistent buffer registration (ABI v2).
+ *
+ * The classic MSTAR_GE_IOCTL_QUEUE path attaches + maps + unmaps + detaches
+ * both PRIME dma-bufs on every call, which dominates the per-op cost for the
+ * small, long-lived surfaces DirectFB re-blits every frame. Registering a
+ * buffer maps it ONCE (dma_buf_attach + dma_buf_map_attachment, bidirectional)
+ * and hands back an opaque handle; MSTAR_GE_IOCTL_QUEUE2 then references the
+ * handle so the hot path does no dma-buf work at all.
+ *
+ * Handles are scoped to the open file description and are dropped when it is
+ * closed. Registering the same dma-buf (by identity, not fd number) twice
+ * returns the same handle and takes an extra reference, so a caller can
+ * register/unregister symmetrically without worrying about aliasing.
+ *
+ * MSTAR_GE_IOCTL_REGISTER_BUFFER   - takes a struct mstar_ge_buf_reg *
+ * MSTAR_GE_IOCTL_UNREGISTER_BUFFER - takes a __u32 * (the handle)
+ * MSTAR_GE_IOCTL_QUEUE2            - takes a struct mstar_ge_job_request2 *
+ */
+#define MSTAR_GE_IOCTL_REGISTER_BUFFER		3
+#define MSTAR_GE_IOCTL_UNREGISTER_BUFFER	4
+#define MSTAR_GE_IOCTL_QUEUE2			5
+
 
 #define MSTAR_GE_ROTATION_0	(1 << 0)
 #define MSTAR_GE_ROTATION_90	(1 << 1)
@@ -199,5 +222,52 @@ struct mstar_ge_job_request {
 	 */
 	const struct mstar_ge_buf *bufs;
 	int num_bufs;
+};
+
+/*
+ * ABI v2 - persistent buffer registration.
+ *
+ * These are laid out to stay identical between the 32-bit userspace and the
+ * 32-bit kernel this driver runs under (SSD202D); the older QUEUE ABI already
+ * embeds bare pointers/longs the same way, so v2 follows suit rather than
+ * inventing a compat layer.
+ */
+
+/* MSTAR_GE_IOCTL_REGISTER_BUFFER argument */
+struct mstar_ge_buf_reg {
+	/* in: PRIME dma-buf fd to map persistently */
+	__s32 fd;
+	/* out: opaque handle for QUEUE2 / UNREGISTER (never 0 on success) */
+	__u32 handle;
+};
+
+/* A buffer for QUEUE2, referenced by a handle from REGISTER_BUFFER */
+struct mstar_ge_buf2 {
+	__u32 handle;
+	__u32 _pad;
+	struct mstar_ge_buf_cfg cfg;
+};
+
+/* QUEUE2 flags (reserved, must be zero for now) */
+#define MSTAR_GE_QUEUE2_FLAGS_ALL	0u
+
+struct mstar_ge_job_request2 {
+	/*
+	 * Address to write the job tag into (see mstar_ge_job_request). May be
+	 * NULL if the caller does not care about the tag.
+	 */
+	unsigned long *tag;
+
+	/* operation(s) to perform */
+	const struct mstar_ge_opdata *ops;
+	__u32 num_ops;
+
+	/* registered buffer(s): 1 for a fill/draw, 2 for a blit (src, dst) */
+	__u32 num_bufs;
+	const struct mstar_ge_buf2 *bufs;
+
+	/* MSTAR_GE_QUEUE2_FLAGS_* - reserved */
+	__u32 flags;
+	__u32 _pad;
 };
 #endif /* INCLUDE_UAPI_DRM_MSTAR_GE_H_ */

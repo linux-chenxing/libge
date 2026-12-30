@@ -22,6 +22,31 @@ int libge_queue_job(struct ge_cntx *ge,
 int libge_query_job(struct ge_cntx *ge, unsigned long tag);
 int libge_close(struct ge_cntx *ge);
 
+/*
+ * Persistent buffer registration (ABI v2). Map a PRIME dma-buf fd into the GE
+ * once and get back an opaque handle; subsequent ops that reference the handle
+ * (libge_queue_job2) skip the per-call dma-buf attach/map/unmap that dominates
+ * the classic libge_queue_job path. Registering the same underlying buffer
+ * twice returns the same handle (and takes a reference), so registering by fd
+ * is safe across PRIME fd-number reuse. Returns 0 on success.
+ */
+int libge_register_buffer(struct ge_cntx *ge, int fd, __u32 *handle);
+int libge_unregister_buffer(struct ge_cntx *ge, __u32 handle);
+
+/*
+ * Queue ops against already-registered buffers. src_handle == 0 means "no
+ * source" (fill/line/draw ops). Blocks until the batch completes, like
+ * libge_queue_job.
+ */
+int libge_queue_job2(struct ge_cntx *ge,
+					 struct mstar_ge_opdata *opdata,
+					 unsigned int num_ops,
+					 __u32 src_handle,
+					 int src_w, int src_h, __u32 src_fourcc, unsigned int src_pitch,
+					 __u32 dst_handle,
+					 int dst_w, int dst_h, __u32 dst_fourcc, unsigned int dst_pitch,
+					 unsigned long *tag);
+
 static inline void libge_filljob_line(struct mstar_ge_opdata *opdata,
 										  unsigned int x0,
 										  unsigned int y0,
