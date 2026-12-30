@@ -43,6 +43,47 @@
 #define MSTAR_GE_IOCTL_UNREGISTER_BUFFER	4
 #define MSTAR_GE_IOCTL_QUEUE2			5
 
+/*
+ * Pre-compiled jobs (ABI v3).
+ *
+ * MSTAR_GE_IOCTL_COMPILE_JOB takes the same job description as QUEUE2 (an op
+ * array plus registered buffer handles), runs all of the per-op derivation
+ * and register value computation ONCE in the kernel, stores the resulting
+ * register program keyed by a token and returns the token. FIRE_JOB replays
+ * a stored program to the engine without re-deriving anything and without
+ * touching the dma-bufs, blocking until it completes just like QUEUE/QUEUE2.
+ * FREE_JOB drops a compiled job again.
+ *
+ * Tokens are scoped to the open file description and freed automatically on
+ * close. A compiled job pins the registered buffers it references (their
+ * device addresses are baked into the program): they stay mapped until the
+ * job is freed, even if the caller unregisters its own handle first. At most
+ * MSTAR_GE_MAX_COMPILED_JOBS compiled jobs may be live per file description;
+ * COMPILE_JOB fails with EMFILE beyond that.
+ *
+ * Availability is signalled by MSTAR_GE_CAP_COMPILED_JOBS in
+ * mstar_ge_info.caps; older kernels fail these ioctls with EINVAL.
+ *
+ * MSTAR_GE_IOCTL_COMPILE_JOB - takes a struct mstar_ge_compile_request *
+ * MSTAR_GE_IOCTL_FIRE_JOB    - takes a struct mstar_ge_fire_request *
+ * MSTAR_GE_IOCTL_FREE_JOB    - takes a __u32 * (the token)
+ */
+#define MSTAR_GE_IOCTL_COMPILE_JOB		6
+#define MSTAR_GE_IOCTL_FIRE_JOB			7
+#define MSTAR_GE_IOCTL_FREE_JOB			8
+
+/*
+ * ABI level of this header: 1 = INFO/QUEUE/QUERY, 2 = persistent buffer
+ * registration + QUEUE2, 3 = pre-compiled jobs. Runtime feature discovery
+ * should use mstar_ge_info.caps, not this constant.
+ */
+#define MSTAR_GE_ABI_VERSION			3
+
+/* mstar_ge_info.caps bits */
+#define MSTAR_GE_CAP_QUEUE			(1 << 0) /* always set (v1 reported caps == 1) */
+#define MSTAR_GE_CAP_BUFFER_REGISTRATION	(1 << 1) /* ABI v2: ioctls 3/4/5 */
+#define MSTAR_GE_CAP_COMPILED_JOBS		(1 << 2) /* ABI v3: ioctls 6/7/8 */
+
 
 #define MSTAR_GE_ROTATION_0	(1 << 0)
 #define MSTAR_GE_ROTATION_90	(1 << 1)
@@ -269,5 +310,46 @@ struct mstar_ge_job_request2 {
 	/* MSTAR_GE_QUEUE2_FLAGS_* - reserved */
 	__u32 flags;
 	__u32 _pad;
+};
+
+/*
+ * ABI v3 - pre-compiled jobs. Laid out with bare pointers like the QUEUE/
+ * QUEUE2 requests (32-bit userspace on the 32-bit SSD202D kernel).
+ */
+
+/* Cap on live compiled jobs per open file description */
+#define MSTAR_GE_MAX_COMPILED_JOBS	64
+
+/* MSTAR_GE_IOCTL_COMPILE_JOB argument */
+struct mstar_ge_compile_request {
+	/* in: operation(s) to compile, 1..MSTAR_GE_MAX_JOBS */
+	const struct mstar_ge_opdata *ops;
+	__u32 num_ops;
+
+	/*
+	 * in: registered buffer(s) the compiled job will operate on:
+	 * 1 for a fill/draw (dst), 2 for a blit (src, dst). Same semantics
+	 * as QUEUE2, but the job keeps a reference on the buffers until it
+	 * is freed.
+	 */
+	__u32 num_bufs;
+	const struct mstar_ge_buf2 *bufs;
+
+	/* in: must be zero */
+	__u32 flags;
+
+	/* out: token identifying the compiled job (never 0 on success) */
+	__u32 token;
+};
+
+/* MSTAR_GE_IOCTL_FIRE_JOB argument */
+struct mstar_ge_fire_request {
+	/* in: token from MSTAR_GE_IOCTL_COMPILE_JOB */
+	__u32 token;
+	/*
+	 * in: must be zero. Reserved, e.g. for re-binding the registered
+	 * buffers a compiled job references at fire time.
+	 */
+	__u32 flags;
 };
 #endif /* INCLUDE_UAPI_DRM_MSTAR_GE_H_ */

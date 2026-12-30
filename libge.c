@@ -142,6 +142,61 @@ int libge_queue_job2(struct ge_cntx *ge,
 	return ioctl(ge->fd, MSTAR_GE_IOCTL_QUEUE2, &req);
 }
 
+int libge_compile_job(struct ge_cntx *ge,
+					  struct mstar_ge_opdata *opdata,
+					  unsigned int num_ops,
+					  __u32 src_handle,
+					  int src_w, int src_h, __u32 src_fourcc, unsigned int src_pitch,
+					  __u32 dst_handle,
+					  int dst_w, int dst_h, __u32 dst_fourcc, unsigned int dst_pitch,
+					  __u32 *token)
+{
+	struct mstar_ge_compile_request req;
+	struct mstar_ge_buf2 bufs[2];
+	int ret, num_buf = 0;
+
+	if (src_handle)
+		set_buf(&bufs[num_buf++], src_handle, src_w, src_h, src_fourcc,
+			src_pitch);
+	if (dst_handle)
+		set_buf(&bufs[num_buf++], dst_handle, dst_w, dst_h, dst_fourcc,
+			dst_pitch);
+
+	if (num_buf == 0)
+		return -EINVAL;
+
+	req.ops = opdata;
+	req.num_ops = num_ops;
+	req.bufs = bufs;
+	req.num_bufs = num_buf;
+	req.flags = 0;
+	req.token = 0;
+
+	ret = ioctl(ge->fd, MSTAR_GE_IOCTL_COMPILE_JOB, &req);
+	if (ret)
+		return ret;
+
+	if (token)
+		*token = req.token;
+
+	return 0;
+}
+
+int libge_fire_job(struct ge_cntx *ge, __u32 token)
+{
+	struct mstar_ge_fire_request req;
+
+	req.token = token;
+	req.flags = 0;
+
+	return ioctl(ge->fd, MSTAR_GE_IOCTL_FIRE_JOB, &req);
+}
+
+int libge_free_job(struct ge_cntx *ge, __u32 token)
+{
+	return ioctl(ge->fd, MSTAR_GE_IOCTL_FREE_JOB, &token);
+}
+
 int libge_query_job(struct ge_cntx *ge, unsigned long tag)
 {
 	int ret;

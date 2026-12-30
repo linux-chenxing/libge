@@ -47,6 +47,41 @@ int libge_queue_job2(struct ge_cntx *ge,
 					 int dst_w, int dst_h, __u32 dst_fourcc, unsigned int dst_pitch,
 					 unsigned long *tag);
 
+/*
+ * Pre-compiled jobs (ABI v3). Only available when the kernel advertises
+ * MSTAR_GE_CAP_COMPILED_JOBS (see libge_has_compiled_jobs()); on older
+ * kernels the ioctls fail with EINVAL and the caller should fall back to
+ * libge_queue_job()/libge_queue_job2().
+ *
+ * libge_compile_job() takes the same description as libge_queue_job2()
+ * (ops plus registered buffer handles from libge_register_buffer();
+ * src_handle == 0 means "no source") but instead of running it, the kernel
+ * derives the register programming ONCE, stores it and returns a token.
+ * libge_fire_job() then pushes the stored programming straight to the
+ * engine - no per-op derivation, no dma-buf work - and blocks until the job
+ * completes, byte-identical to queueing the same ops the normal way.
+ * libge_free_job() drops the job; any compiled jobs left over are freed
+ * when the device is closed. A compiled job keeps the registered buffers it
+ * references mapped until it is freed. The kernel caps live compiled jobs
+ * per open device (MSTAR_GE_MAX_COMPILED_JOBS); past that,
+ * libge_compile_job() fails with EMFILE.
+ */
+int libge_compile_job(struct ge_cntx *ge,
+					  struct mstar_ge_opdata *opdata,
+					  unsigned int num_ops,
+					  __u32 src_handle,
+					  int src_w, int src_h, __u32 src_fourcc, unsigned int src_pitch,
+					  __u32 dst_handle,
+					  int dst_w, int dst_h, __u32 dst_fourcc, unsigned int dst_pitch,
+					  __u32 *token);
+int libge_fire_job(struct ge_cntx *ge, __u32 token);
+int libge_free_job(struct ge_cntx *ge, __u32 token);
+
+static inline bool libge_has_compiled_jobs(const struct ge_cntx *ge)
+{
+	return ge->info.caps & MSTAR_GE_CAP_COMPILED_JOBS;
+}
+
 static inline void libge_filljob_line(struct mstar_ge_opdata *opdata,
 										  unsigned int x0,
 										  unsigned int y0,
