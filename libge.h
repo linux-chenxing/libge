@@ -116,6 +116,76 @@ static inline void libge_filljob_blit(struct mstar_ge_opdata *opdata,
 							   rotation);
 }
 
+/*
+ * Gradient rectangle fill: the colour walks from start (a0/r0/g0/b0) on the
+ * first pixel of an enabled axis (left column for horizontal, top row for
+ * vertical) to end (a1/r1/g1/b1) on the last pixel of that axis. At least
+ * one axis must be enabled.
+ */
+static inline void libge_filljob_fillrect_gradient(struct mstar_ge_opdata *opdata,
+										  unsigned int x0,
+										  unsigned int y0,
+										  unsigned int x1,
+										  unsigned int y1,
+										  unsigned int a0,
+										  unsigned int r0,
+										  unsigned int g0,
+										  unsigned int b0,
+										  unsigned int a1,
+										  unsigned int r1,
+										  unsigned int g1,
+										  unsigned int b1,
+										  bool horizontal,
+										  bool vertical)
+{
+	opdata->op = MSTAR_GE_OP_RECTFILL_GRADIENT;
+
+	opdata->rectfill_gradient.x0 = x0;
+	opdata->rectfill_gradient.y0 = y0;
+	opdata->rectfill_gradient.x1 = x1;
+	opdata->rectfill_gradient.y1 = y1;
+
+	opdata->rectfill_gradient.start_argb = ((a0 & 0xff) << 24) |
+										   ((r0 & 0xff) << 16) |
+										   ((g0 & 0xff) << 8) |
+										   (b0 & 0xff);
+	opdata->rectfill_gradient.end_argb = ((a1 & 0xff) << 24) |
+										 ((r1 & 0xff) << 16) |
+										 ((g1 & 0xff) << 8) |
+										 (b1 & 0xff);
+
+	opdata->rectfill_gradient.flags = 0;
+	if (horizontal)
+		opdata->rectfill_gradient.flags |= MSTAR_GE_RECTFILL_GRADIENT_H;
+	if (vertical)
+		opdata->rectfill_gradient.flags |= MSTAR_GE_RECTFILL_GRADIENT_V;
+}
+
+/*
+ * Source colour keyed blit: source pixels that exactly match key (a raw
+ * source-format pixel value; RGB565 in [15:0], ARGB8888 in [31:0]) leave the
+ * destination untouched. no_blend selects a plain copy for the pixels that
+ * do get written instead of the default source-alpha blend.
+ */
+static inline void libge_filljob_blit_colorkey(struct mstar_ge_opdata *opdata,
+									      unsigned int src_x0,
+									      unsigned int src_y0,
+										  unsigned int dst_x0,
+										  unsigned int dst_y0,
+									      unsigned int dst_x1,
+									      unsigned int dst_y1,
+										  __u32 key,
+										  bool no_blend)
+{
+	libge_filljob_blit(opdata, src_x0, src_y0, dst_x0, dst_y0, dst_x1, dst_y1,
+					   false, false, false, MSTAR_GE_ROTATION_0);
+
+	opdata->bitblt.colorkey = key;
+	opdata->bitblt.flags |= MSTAR_GE_BLIT_SRC_COLORKEY;
+	if (no_blend)
+		opdata->bitblt.flags |= MSTAR_GE_BLIT_NO_BLEND;
+}
+
 static inline void libge_filljob_strblit(struct mstar_ge_opdata *opdata,
 								      unsigned int src_x0,
 								      unsigned int src_y0,
@@ -147,4 +217,28 @@ static inline void libge_filljob_strblit(struct mstar_ge_opdata *opdata,
 							   dst_h_flip,
 							   dst_v_flip,
 							   rotation);
+}
+
+/*
+ * Stretch blit with an explicit scaling filter: nearest-neighbour when
+ * nearest is true, otherwise the hardware default bilinear filter (which is
+ * also what libge_filljob_strblit() gives you).
+ */
+static inline void libge_filljob_strblit_filtered(struct mstar_ge_opdata *opdata,
+									      unsigned int src_x0,
+									      unsigned int src_y0,
+										  unsigned int src_x1,
+										  unsigned int src_y1,
+										  unsigned int dst_x0,
+										  unsigned int dst_y0,
+									      unsigned int dst_x1,
+									      unsigned int dst_y1,
+										  bool nearest)
+{
+	libge_filljob_strblit(opdata, src_x0, src_y0, src_x1, src_y1,
+						  dst_x0, dst_y0, dst_x1, dst_y1,
+						  false, false, false, MSTAR_GE_ROTATION_0);
+
+	if (nearest)
+		opdata->strblt.flags |= MSTAR_GE_STRBLT_NEAREST;
 }
