@@ -1,6 +1,6 @@
 project('libge', 'c')
 
-install_headers('libge.h')
+install_headers('libge.h', 'mstar_ge.h')
 libge = library('ge', 'libge.c', install: true)
 
 pkg = import('pkgconfig')
