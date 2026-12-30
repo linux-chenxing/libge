@@ -1,0 +1,24 @@
+# A nolibc build of the self-test, for running on the device. The meson build
+# covers the library and the libdrm demo; this one is deliberately separate
+# because the device has no libdrm and no libc.
+#
+#   make -f Makefile.smol CROSS_COMPILE=... NOLIBCDIR=... UAPIDIR=... SMOLDRMDIR=...
+CC = $(CROSS_COMPILE)gcc
+STRIP = $(CROSS_COMPILE)strip
+
+SMOLDRMDIR ?= ../smoldrm
+
+COPTS = -ggdb -std=c99 -Os -nostdlib -static \
+	-include $(NOLIBCDIR)/nolibc.h \
+	-I$(NOLIBCDIR) -I$(UAPIDIR) -I$(SMOLDRMDIR) -I. \
+	-Wl,--hash-style=gnu
+
+all: libge_test
+
+libge_test: libge_test.c libge.c libge.h mstar_ge.h
+	$(CC) $(COPTS) -o $@ libge_test.c libge.c -lgcc
+	$(STRIP) $@
+
+.PHONY: clean
+clean:
+	rm -f libge_test
